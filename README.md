@@ -63,7 +63,7 @@ My devices (Tailscale, HTTPS via MagicDNS)──► Caddy (Tailscale TLS certs)
 - **Identity:** root MFA and SSO for AWS, Tailscale SSH instead of key files.
 - **Least privilege:** a dedicated SMB user for the NAS, a separate Nextcloud account and app password for the bot, and the NAS mount visible only to the admin. The bot can also use a read-only TrueNAS API key, which is optional.
 - **Hardened containers:** the bot runs as non-root with a read-only filesystem, all capabilities dropped, and no published ports.
-- **Secrets stay out of code:** `.env` and `terraform.tfvars` were kept out of this repo, and the Discord webhook file was locked to Administrators and SYSTEM. The repo has no `.gitignore` yet, so add one before you put real values in either file.
+- **Secrets stay out of code:** `.env` and `terraform.tfvars` were kept out of this repo, and the Discord webhook file was locked to Administrators and SYSTEM. A `.gitignore` now keeps both files, and Terraform state, from being committed by accident.
 
 ### Known gaps
 

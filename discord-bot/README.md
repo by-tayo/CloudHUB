@@ -69,7 +69,7 @@ chmod 600 .env
 sudo docker compose up -d --build
 sudo docker logs -f cloudhub-bot       # expect "Synced 4 commands" and "Logged in as CloudHUB"
 ```
-`.env` holds real secrets and this repo has no `.gitignore`, so never commit it. These settings are required:
+`.env` holds real secrets. It is git-ignored, so keep it that way. These settings are required:
 
 | Setting | Value |
 |---|---|
