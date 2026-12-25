@@ -1,5 +1,7 @@
 # 🤖 CloudHUB Discord Bot
 
+> **Status: not running.** The AWS account that hosted it is closed. The steps below are how it was deployed.
+
 A small Python bot for the **#CloudHUB** Discord channel. It runs in Docker on the CloudHUB EC2 instance, talks to Nextcloud and the local Ollama model over Tailscale, and only makes **outbound** connections, so the security group stays at zero inbound rules.
 
 | Command | What it does |
@@ -31,7 +33,6 @@ A small Python bot for the **#CloudHUB** Discord channel. It runs in Docker on t
 | `test_bot.py` | Offline tests against a fake Nextcloud, Ollama, and TrueNAS (`python -m pytest -q`) |
 | `requirements.txt` | Pinned dependencies (discord.py, aiohttp, pypdf) |
 | `Dockerfile`, `docker-compose.yml` | Hardened container |
-| `.env.example` | Copy to `.env` (git-ignored) and fill in |
 | `surface/Watch-SurfaceHealth.ps1` | Surface drive and VM checks, posting through a webhook |
 
 ## Setup
@@ -63,11 +64,22 @@ scp -r discord-bot cloudhub:~/
 ssh cloudhub
 sudo mkdir -p /opt/cloudhub-bot/probe
 cd ~/discord-bot
-cp .env.example .env && nano .env      # fill in every value
+nano .env      # create it with the settings listed below
 chmod 600 .env
 sudo docker compose up -d --build
 sudo docker logs -f cloudhub-bot       # expect "Synced 4 commands" and "Logged in as CloudHUB"
 ```
+`.env` holds real secrets and this repo has no `.gitignore`, so never commit it. These settings are required:
+
+| Setting | Value |
+|---|---|
+| `DISCORD_TOKEN`, `GUILD_ID`, `ALLOWED_USER_IDS` | From step 1 |
+| `CATEGORY_ID` or `CHANNEL_ID` | Where commands are allowed |
+| `NC_URL`, `NC_USER`, `NC_APP_PASSWORD` | The Nextcloud address and the bot account from step 2 |
+| `OLLAMA_URL` | The Ollama address on your tailnet, with port 11434 |
+
+Optional: `ALERT_CHANNEL_ID` for alerts, and `TRUENAS_URL` with `TRUENAS_API_KEY` for the pool check. The bot does not verify the TrueNAS certificate unless you set `TRUENAS_VERIFY_TLS=true`.
+
 Ollama already allows the EC2 Tailscale IP through the Surface firewall, so nothing changes there.
 
 ### 5. Test it in #CloudHUB

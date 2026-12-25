@@ -6,7 +6,9 @@
 
 ---
 
-> My private productivity workspace: a self-hosted Nextcloud on AWS EC2, reachable only over Tailscale, with bulk storage on a home TrueNAS SCALE server, a private AI assistant, a Discord bot, and a Terraform rebuild. Zero inbound ports on AWS and none forwarded at home.
+> A private productivity workspace I built: a self-hosted Nextcloud on AWS EC2, reachable only over Tailscale, with bulk storage on a home TrueNAS SCALE virtual machine, a private AI assistant, a Discord bot, and Terraform for the server. Zero inbound ports on AWS and none forwarded at home.
+
+> **Status: not running.** I built and tested this between May and October 2026 and have since closed the AWS account. This repo is the record of the build, plus the code to rebuild the server.
 
 ![Nextcloud](https://img.shields.io/badge/Nextcloud-0082C9?style=for-the-badge&logo=nextcloud&logoColor=white)
 ![AWS](https://img.shields.io/badge/AWS_EC2-FF9900?style=for-the-badge&logo=amazonaws&logoColor=white)
@@ -25,7 +27,9 @@
 
 ## 📖 Overview
 
-CloudHUB is my private, self-hosted alternative to Google Drive and Microsoft 365: files, documents, calendar, chat, and video calls on infrastructure I control. Nextcloud on EC2 is the single front door, and every connection to it runs through my private Tailscale network.
+CloudHUB was my private, self-hosted alternative to Google Drive and Microsoft 365: files, documents, calendar, chat, and video calls on infrastructure I controlled. Nextcloud on EC2 was the single front door, and every connection to it ran through my private Tailscale network.
+
+Keeping the front door on EC2 meant Nextcloud itself stayed up when the laptop hosting the storage was off. Only the files on the NAS and the AI assistant went offline with it.
 
 ## 🏗️ Architecture
 
@@ -45,9 +49,9 @@ My devices (Tailscale, HTTPS via MagicDNS)──► Caddy (Tailscale TLS certs)
 | Area | What I built |
 |---|---|
 | **Cloud front door** | Nextcloud AIO in Docker on EC2 (Ubuntu 24.04), Caddy with auto-renewing Tailscale certificates, Tailscale SSH for admin |
-| **Hybrid storage** | TrueNAS SCALE in a Hyper-V VM at home: ZFS pool `tank`, least-privilege SMB share mounted into Nextcloud over Tailscale, daily snapshots |
+| **Hybrid storage** | TrueNAS SCALE in a Hyper-V VM on a laptop: ZFS pool `tank` on one 64 GB virtual disk (no redundancy), least-privilege SMB share mounted into Nextcloud over Tailscale, daily snapshots |
 | **Hardened AWS** | Root MFA, IAM Identity Center (SSO) instead of access keys, $25 budget alert, zero-inbound security group |
-| **Infrastructure as Code** | [`terraform/`](terraform/) rebuilds the server with cloud-init (IMDSv2, encrypted EBS, no SSH key), tested end to end and destroyed |
+| **Infrastructure as Code** | [`terraform/`](terraform/) builds a fresh server with cloud-init (IMDSv2, encrypted EBS, no SSH key). I tested it on a separate instance up to the Nextcloud setup page, then destroyed it. The live server was built by hand and never managed by Terraform |
 | **Private AI** | Nextcloud Assistant backed by Ollama on my own hardware; a firewall rule lets only the cloud server reach it |
 | **Discord bot** | [`discord-bot/`](discord-bot/): `/upload`, `/ask`, `/summarize` (txt, md, PDF, Word), `/status`, and change-only health alerts |
 | **Home alerts** | A PowerShell scheduled task posts to Discord when a drive runs low or the NAS VM stops |
@@ -57,9 +61,16 @@ My devices (Tailscale, HTTPS via MagicDNS)──► Caddy (Tailscale TLS certs)
 - **Zero public exposure:** no inbound security group rules on AWS and no ports forwarded on the home router; everything runs over Tailscale (WireGuard).
 - **Found and fixed a real exposure:** a port scan showed SSH and HTTPS open through a default security group. I removed every rule and confirmed with a rescan.
 - **Identity:** root MFA and SSO for AWS, Tailscale SSH instead of key files.
-- **Least privilege:** a dedicated SMB user for the NAS, a separate Nextcloud account and app password for the bot, a read-only TrueNAS API key, and the NAS mount visible only to the admin.
+- **Least privilege:** a dedicated SMB user for the NAS, a separate Nextcloud account and app password for the bot, and the NAS mount visible only to the admin. The bot can also use a read-only TrueNAS API key, which is optional.
 - **Hardened containers:** the bot runs as non-root with a read-only filesystem, all capabilities dropped, and no published ports.
-- **Secrets stay out of code:** `.env`, `terraform.tfvars`, and the Discord webhook file are git-ignored or locked to Administrators and SYSTEM.
+- **Secrets stay out of code:** `.env` and `terraform.tfvars` were kept out of this repo, and the Discord webhook file was locked to Administrators and SYSTEM. The repo has no `.gitignore` yet, so add one before you put real values in either file.
+
+### Known gaps
+
+- **No backup.** The snapshots lived on the same virtual disk as the data, so they covered deleted files but not a lost laptop. Nextcloud's own data on EC2 had no documented backup either, and no restore test is recorded.
+- **No encryption at rest on the NAS dataset.** The EC2 disk was encrypted.
+- **No documented Tailscale access policy.** Tailscale's default lets every device on the network reach every other one.
+- **No security logging.** The alerts covered health (disk, memory, services), not security events.
 
 ## 📁 Repo layout
 
@@ -68,16 +79,18 @@ My devices (Tailscale, HTTPS via MagicDNS)──► Caddy (Tailscale TLS certs)
 | [`report/`](report/) | The full build report PDF: every step with screenshots, commands, results, and a setup reference |
 | [`terraform/`](terraform/) | Terraform + cloud-init for the EC2 server |
 | [`discord-bot/`](discord-bot/) | The bot, its tests, Docker files, and the home alert script (`surface/`) |
-| [`scripts/`](scripts/) | Helper scripts |
+| [`truenas/`](truenas/) | PowerShell to check the host and create the TrueNAS VM, and a script that tests the NAS connection from EC2 |
 
 ## 🚀 Quick start
 
 ```bash
-# Rebuild the server (uses an SSO profile, not access keys)
+# Build a fresh server in your own AWS account (uses an SSO profile, not access keys)
 aws sso login --profile cloudhub
 cd terraform && cp terraform.tfvars.example terraform.tfvars   # add a single-use, ephemeral Tailscale key
 terraform init && terraform apply
 ```
+
+This gives you a new, empty Nextcloud server. It does not restore any data.
 
 Setup for TrueNAS, Ollama, and the Discord bot is in the [report](report/CloudHUB-Build-Report.pdf) (Appendix) and in [`discord-bot/README.md`](discord-bot/README.md).
 
@@ -94,11 +107,13 @@ Setup for TrueNAS, Ollama, and the Discord bot is in the [report](report/CloudHU
 
 - [x] TrueNAS SCALE storage tier connected over Tailscale
 - [x] Hardened AWS rebuild with a zero-inbound security group
-- [x] Terraform + cloud-init rebuild
+- [x] Terraform + cloud-init build, tested on a separate instance
 - [x] Nextcloud Assistant backed by a local LLM (Ollama)
 - [x] Discord bot with health alerts, plus storage alerts from the home host
+- [ ] Backups for Nextcloud and the NAS, with a tested restore
+- [ ] Tailscale access policy that allows only the connections CloudHUB needs
 
-## 📊 Monthly cost
+## 📊 Monthly cost while it was running
 
 | Resource | Cost |
 |---|---|
