@@ -50,13 +50,15 @@ My devices (Tailscale, HTTPS via MagicDNS)──► Caddy (Tailscale TLS certs)
 |---|---|
 | **Cloud front door** | Nextcloud AIO in Docker on EC2 (Ubuntu 24.04), Caddy with auto-renewing Tailscale certificates, Tailscale SSH for admin |
 | **Hybrid storage** | TrueNAS SCALE in a Hyper-V VM on a laptop: ZFS pool `tank` on one 64 GB virtual disk (no redundancy), least-privilege SMB share mounted into Nextcloud over Tailscale, daily snapshots |
-| **Hardened AWS** | Root MFA, IAM Identity Center (SSO) instead of access keys, $25 budget alert, zero-inbound security group |
+| **Baseline-hardened AWS** | Root MFA, IAM Identity Center (SSO) instead of access keys, $25 budget alert, zero-inbound security group |
 | **Infrastructure as Code** | [`terraform/`](terraform/) builds a fresh server with cloud-init (IMDSv2, encrypted EBS, no SSH key). I tested it on a separate instance up to the Nextcloud setup page, then destroyed it. The live server was built by hand and never managed by Terraform |
 | **Private AI** | Nextcloud Assistant backed by Ollama on my own hardware; a firewall rule lets only the cloud server reach it |
 | **Discord bot** | [`discord-bot/`](discord-bot/): `/upload`, `/ask`, `/summarize` (txt, md, PDF, Word), `/status`, and change-only health alerts |
 | **Home alerts** | A PowerShell scheduled task posts to Discord when a drive runs low or the NAS VM stops |
 
 ## 🔒 Security design
+
+This is a baseline-hardened lab, not a production setup. The controls below are the cheap, high-value ones; see Known gaps for what is missing.
 
 - **Zero public exposure:** no inbound security group rules on AWS and no ports forwarded on the home router; everything runs over Tailscale (WireGuard).
 - **Found and fixed a real exposure:** a port scan showed SSH and HTTPS open through a default security group. I removed every rule and confirmed with a rescan.
@@ -71,6 +73,9 @@ My devices (Tailscale, HTTPS via MagicDNS)──► Caddy (Tailscale TLS certs)
 - **No encryption at rest on the NAS dataset.** The EC2 disk was encrypted.
 - **No documented Tailscale access policy.** Tailscale's default lets every device on the network reach every other one.
 - **No security logging.** The alerts covered health (disk, memory, services), not security events.
+- **The AIO admin page is published on all interfaces.** `--publish 8080:8080` (on the hand-built server and in `cloud-init.yaml.tftpl`) publishes port 8080 on every interface. The zero-inbound security group keeps it off the internet, but any device on the tailnet could reach it, which is another reason the access policy above matters. The Nextcloud web server itself is bound to `127.0.0.1` behind Caddy.
+- **Bot output goes to Discord.** `/summarize` posts its summary in the channel, not privately, so sensitive documents belong in the Nextcloud Assistant. The bot also doesn't verify the TrueNAS certificate unless `TRUENAS_VERIFY_TLS=true`.
+- **SMB signing and encryption were not verified.**
 
 ## 📁 Repo layout
 
@@ -82,6 +87,8 @@ My devices (Tailscale, HTTPS via MagicDNS)──► Caddy (Tailscale TLS certs)
 | [`truenas/`](truenas/) | PowerShell to check the host and create the TrueNAS VM, and a script that tests the NAS connection from EC2 |
 
 ## 🚀 Quick start
+
+First, in the Tailscale admin console, turn on **MagicDNS** and **HTTPS certificates**. Caddy needs them to get a certificate for the server's private name.
 
 ```bash
 # Build a fresh server in your own AWS account (uses an SSO profile, not access keys)
